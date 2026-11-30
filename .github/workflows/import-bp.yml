@@ -13,17 +13,17 @@ on:
     inputs:
       ref:
         description: Větev webu Běžec Podblanicka
-        default: main
+        default: claude/project-thread-yp3lgr
       roky:
         description: Ročníky (JSON pole)
-        default: '[2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016]'
+        default: '[2026,2025]'
 
 concurrency:
   group: import-bp
   cancel-in-progress: false
 
 env:
-  BP_REF: ${{ inputs.ref || 'main' }}
+  BP_REF: ${{ inputs.ref || 'claude/project-thread-yp3lgr' }}
 
 jobs:
   priprava:
@@ -39,7 +39,7 @@ jobs:
           path: bp
 
       - id: r
-        run: echo "roky=${{ inputs.roky || '[2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016]' }}" >> "$GITHUB_OUTPUT"
+        run: echo "roky=${{ inputs.roky || '[2026,2025]' }}" >> "$GITHUB_OUTPUT"
 
       - name: SSH
         env:
