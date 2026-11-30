@@ -71,6 +71,8 @@ jobs:
           echo "Diagnostika:"
           ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET'; df -h . 2>&1 | tail -2; quota -s 2>&1 | tail -3; du -sh wp-content/uploads wp-content/database wp-content/cache 2>&1; ls -la wp-content/database; grep -n DB_ wp-config.php | grep -v PASSWORD; head -c 300 wp-content/db.php | tail -c 200; echo;
             php -r 'try { \$p = new PDO(\"sqlite:wp-content/database/.ht.bp.sqlite\"); echo \"PDO OK: \", \$p->query(\"PRAGMA integrity_check\")->fetchColumn(), \" | posts: \", \$p->query(\"select count(*) from bp_posts\")->fetchColumn(), PHP_EOL; } catch (Throwable \$e) { echo \"PDO CHYBA: \", \$e->getMessage(), PHP_EOL; }'; tail -20 wp-content/debug.log 2>/dev/null" || true
+          echo "Soubor databáze:"
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET/wp-content/database'; od -A d -c .ht.bp.sqlite | head -8; which sqlite3; ls -la .. | head -30; find '$TARGET' -maxdepth 3 -name '*.sqlite*' -newer '$TARGET/wp-config.php' -o -maxdepth 3 -name '*.sqlite*' 2>/dev/null | head; php -r '\$f=fopen(\".ht.bp.sqlite\",\"rb\"); \$n=0; while(!feof(\$f)){ \$b=fread(\$f,4096); if(strpos(\$b,\"SQLite format 3\")!==false) echo \"hlavicka na strance \$n\", PHP_EOL; \$n++; } echo \"stranek \$n\", PHP_EOL;'" || true
           echo "WP-CLI:"
           ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && php wp-content/bp-import/wp-cli.phar --path='$TARGET' option get home 2>&1 | head -3" || true
 
