@@ -13,7 +13,7 @@ on:
     inputs:
       ref:
         description: Větev webu Běžec Podblanicka
-        default: claude/project-thread-yp3lgr
+        default: main
       roky:
         description: Ročníky (JSON pole)
         default: '[2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016]'
@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BP_REF: ${{ inputs.ref || 'claude/project-thread-yp3lgr' }}
+  BP_REF: ${{ inputs.ref || 'main' }}
 
 jobs:
   priprava:
@@ -69,20 +69,34 @@ jobs:
           printf 'Require all denied\nDeny from all\n' > imp/.htaccess
           rsync -rltz --checksum --delete -e "ssh $SSHOPTS" bp/plugin/bp-serial/ "$USER@$HOST:$TARGET/wp-content/plugins/bp-serial/"
           rsync -rltz --checksum -e "ssh $SSHOPTS" imp/ "$USER@$HOST:$TARGET/wp-content/bp-import/"
-          echo "Diagnostika:"
-          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET'; df -h . 2>&1 | tail -2; quota -s 2>&1 | tail -3; du -sh wp-content/uploads wp-content/database wp-content/cache 2>&1; ls -la wp-content/database; grep -n DB_ wp-config.php | grep -v PASSWORD; head -c 300 wp-content/db.php | tail -c 200; echo;
-            php -r 'try { \$p = new PDO(\"sqlite:wp-content/database/.ht.bp.sqlite\"); echo \"PDO OK: \", \$p->query(\"PRAGMA integrity_check\")->fetchColumn(), \" | posts: \", \$p->query(\"select count(*) from bp_posts\")->fetchColumn(), PHP_EOL; } catch (Throwable \$e) { echo \"PDO CHYBA: \", \$e->getMessage(), PHP_EOL; }'; tail -20 wp-content/debug.log 2>/dev/null" || true
-          echo "Soubor databáze:"
-          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET/wp-content/database'; od -A d -c .ht.bp.sqlite | head -8; which sqlite3; ls -la .. | head -30; find '$TARGET' -maxdepth 3 -name '*.sqlite*' -newer '$TARGET/wp-config.php' -o -maxdepth 3 -name '*.sqlite*' 2>/dev/null | head; php -r '\$f=fopen(\".ht.bp.sqlite\",\"rb\"); \$n=0; while(!feof(\$f)){ \$b=fread(\$f,4096); if(strpos(\$b,\"SQLite format 3\")!==false) echo \"hlavicka na strance \$n\", PHP_EOL; \$n++; } echo \"stranek \$n\", PHP_EOL;'" || true
-          echo "Pokus o opravu (na kopii):"
+          echo "Kontrola a případná oprava databáze:"
           rsync -tz -e "ssh $SSHOPTS" .github/bp-oprava-db.php "$USER@$HOST:$TARGET/wp-content/bp-import/oprava.php"
-          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET/wp-content/database' && php ../bp-import/oprava.php .ht.bp.sqlite ../bp-import/opravena.sqlite" || true
-          echo "WP-CLI:"
-          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && php wp-content/bp-import/wp-cli.phar --path='$TARGET' option get home 2>&1 | head -3" || true
+          ssh $SSHOPTS "$USER@$HOST" "TARGET='$TARGET' sh -s" <<'SH'
+          set -e
+          cd "$TARGET"
+          WP="php -d memory_limit=512M wp-content/bp-import/wp-cli.phar --path=$TARGET"
+          # Údržba: web během importu neodpovídá z databáze (SQLite na síťovém disku nesnese souběžné zápisy).
+          printf '<?php $upgrading = time();\n' > .maintenance
+          DB=wp-content/database/.ht.bp.sqlite
+          OK=$(php -r 'try { $p = new PDO("sqlite:'"$DB"'"); echo $p->query("PRAGMA integrity_check")->fetchColumn(); } catch (Throwable $e) { echo "chyba"; }')
+          echo "Stav databáze: $OK"
+          if [ "$OK" != "ok" ]; then
+            php wp-content/bp-import/oprava.php "$DB" wp-content/bp-import/opravena.sqlite
+            mv "$DB" "wp-content/bp-import/poskozena-$(date +%Y%m%d-%H%M).sqlite"
+            mv wp-content/bp-import/opravena.sqlite "$DB"
+            chmod 600 "$DB"
+            echo "Vyčištění neúplných dat závodů (nahrají se znovu importem):"
+            IDS=$($WP post list --post_type=bp_zavod,bp_rocnik,attachment --post_status=any --format=ids)
+            [ -n "$IDS" ] && $WP post delete $IDS --force --quiet || true
+            $WP eval 'global $wpdb; $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id NOT IN (SELECT ID FROM {$wpdb->posts})"); if (function_exists("bp_standings_install")) { bp_standings_install(); } $wpdb->query("DELETE FROM {$wpdb->prefix}bp_poradi"); update_option("bp_redirects", ""); echo "ok\n";'
+            rm -rf wp-content/uploads/zavody wp-content/uploads/rocniky wp-content/cache/bp
+          fi
+          $WP option get home
+          echo "Závodů: $($WP post list --post_type=bp_zavod --format=count), uživatelé: $($WP user list --field=user_login | tr '\n' ' ')"
+          SH
 
   import:
     needs: priprava
-    if: false  # dočasně jen diagnostika
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -113,3 +127,27 @@ jobs:
           if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
           TARGET="$ROOT/bp"
           ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && php -d memory_limit=512M wp-content/bp-import/wp-cli.phar --path='$TARGET' bp import wp-content/bp-import/import.json --jen=${{ matrix.rok }} 2>&1 | grep -v 'gs: not found'"
+
+  konec:
+    needs: import
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vypnout údržbu
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SITE_BASE: ${{ vars.SITE_BASE }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          SSHOPTS="-i $HOME/.ssh/deploy_key -p ${PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          ROOT="${DEPLOY_PATH%/}"
+          if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
+          TARGET="$ROOT/bp"
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && rm -f .maintenance && rm -rf wp-content/cache/bp && php wp-content/bp-import/wp-cli.phar --path='$TARGET' rewrite flush && echo Údržba vypnuta; php wp-content/bp-import/wp-cli.phar --path='$TARGET' eval 'echo \"Závodů: \" . wp_count_posts(\"bp_zavod\")->publish . \", fotek: \" . count(get_posts(array(\"post_type\"=>\"attachment\",\"post_status\"=>\"inherit\",\"posts_per_page\"=>-1,\"fields\"=>\"ids\",\"meta_key\"=>\"_bp_gallery\"))) . PHP_EOL;'"
