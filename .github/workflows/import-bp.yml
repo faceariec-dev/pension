@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  DIAG_ONLY: '1'
   BP_REF: ${{ inputs.ref || 'claude/project-thread-yp3lgr' }}
 
 jobs:
@@ -70,9 +71,13 @@ jobs:
           rsync -rltz --checksum -e "ssh $SSHOPTS" imp/ "$USER@$HOST:$TARGET/wp-content/bp-import/"
           echo "PHP na hostingu:"
           ssh $SSHOPTS "$USER@$HOST" "php -v | head -1; cd '$TARGET' && php wp-content/bp-import/wp-cli.phar --path='$TARGET' option get home && php wp-content/bp-import/wp-cli.phar --path='$TARGET' plugin list --status=active --field=name"
+          echo "Diagnostika:"
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET'; df -h . 2>&1 | tail -2; quota -s 2>&1 | tail -3; du -sh wp-content/uploads wp-content/database wp-content/cache 2>&1; ls -la wp-content/database; ls -la wp-content/database/*-journal wp-content/database/*-wal 2>&1;
+            php wp-content/bp-import/wp-cli.phar --path='$TARGET' eval '\$id = wp_insert_post(array(\"post_title\"=>\"bp test\",\"post_type\"=>\"post\",\"post_status\"=>\"draft\"), true); if (is_wp_error(\$id)) { echo \"CHYBA: \" . \$id->get_error_message(); global \$wpdb; echo \" | \" . \$wpdb->last_error; } else { echo \"zapis OK \$id\"; wp_delete_post(\$id, true); } echo PHP_EOL; echo \"zavodu: \" . wp_count_posts(\"bp_zavod\")->publish . \", priloh: \" . array_sum((array) wp_count_attachments()) . PHP_EOL;' 2>&1 | tail -20"
 
   import:
     needs: priprava
+    if: vars.BP_IMPORT_STOP != '1' && env.DIAG_ONLY != '1'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
