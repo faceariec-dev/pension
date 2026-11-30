@@ -16,7 +16,7 @@ on:
         default: claude/project-thread-yp3lgr
       roky:
         description: Ročníky (JSON pole)
-        default: '[2026,2025]'
+        default: '[2026]'
 
 concurrency:
   group: import-bp
@@ -39,7 +39,7 @@ jobs:
           path: bp
 
       - id: r
-        run: echo "roky=${{ inputs.roky || '[2026,2025]' }}" >> "$GITHUB_OUTPUT"
+        run: echo "roky=${{ inputs.roky || '[2026]' }}" >> "$GITHUB_OUTPUT"
 
       - name: SSH
         env:
