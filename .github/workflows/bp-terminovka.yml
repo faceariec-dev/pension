@@ -1,0 +1,37 @@
+name: Termínovka 2027 Běžec Podblanicka (test)
+
+# Založí závody ročníku 2027 na testovacím webu www.pension48.cz/bp (WP-CLI po SSH).
+on:
+  push:
+    branches: ['claude/project-thread-yp3lgr']
+    paths: ['.github/bp-data/**', '.github/workflows/bp-terminovka.yml']
+
+concurrency:
+  group: import-bp
+  cancel-in-progress: false
+
+jobs:
+  terminovka:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Založit závody 2027
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SITE_BASE: ${{ vars.SITE_BASE }}
+        run: |
+          set -e
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          SSHOPTS="-i $HOME/.ssh/deploy_key -p ${PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          ROOT="${DEPLOY_PATH%/}"
+          if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
+          TARGET="$ROOT/bp"
+          rsync -tz -e "ssh $SSHOPTS" .github/bp-data/terminovka-2027.php .github/bp-data/terminovka-2027.pdf "$USER@$HOST:$TARGET/wp-content/bp-import/"
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && printf '<?php \$upgrading = time();\n' > .maintenance && php wp-content/bp-import/wp-cli.phar --path='$TARGET' eval-file wp-content/bp-import/terminovka-2027.php wp-content/bp-import/terminovka-2027.pdf; rc=\$?; rm -f .maintenance; rm -rf wp-content/cache/bp; exit \$rc"
