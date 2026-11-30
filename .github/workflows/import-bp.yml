@@ -76,7 +76,7 @@ jobs:
           ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET/wp-content/database'; od -A d -c .ht.bp.sqlite | head -8; which sqlite3; ls -la .. | head -30; find '$TARGET' -maxdepth 3 -name '*.sqlite*' -newer '$TARGET/wp-config.php' -o -maxdepth 3 -name '*.sqlite*' 2>/dev/null | head; php -r '\$f=fopen(\".ht.bp.sqlite\",\"rb\"); \$n=0; while(!feof(\$f)){ \$b=fread(\$f,4096); if(strpos(\$b,\"SQLite format 3\")!==false) echo \"hlavicka na strance \$n\", PHP_EOL; \$n++; } echo \"stranek \$n\", PHP_EOL;'" || true
           echo "Pokus o opravu (na kopii):"
           rsync -tz -e "ssh $SSHOPTS" .github/bp-oprava-db.php "$USER@$HOST:$TARGET/wp-content/bp-import/oprava.php"
-          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET/wp-content/database' && php ../bp-import/oprava.php .ht.bp.sqlite" || true
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET/wp-content/database' && php ../bp-import/oprava.php .ht.bp.sqlite ../bp-import/opravena.sqlite" || true
           echo "WP-CLI:"
           ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && php wp-content/bp-import/wp-cli.phar --path='$TARGET' option get home 2>&1 | head -3" || true
 
