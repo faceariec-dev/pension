@@ -1,0 +1,107 @@
+name: Deploy Běžec Podblanicka (test)
+
+# Testovací web Běžec Podblanicka (repozitář faceariec-dev/bezecpodblanicka-web)
+# do podsložky www.pension48.cz/bp/. Běží tady, protože tu jsou uložené přístupy
+# k Forpsi (stejné secrets jako u penzionu a Bouráku). Spouští se ručně.
+#
+# Je to WordPress s tématem a pluginem z repozitáře webu. Místo MySQL používá
+# databázi v souboru (oficiální doplněk SQLite od WordPressu), takže na hostingu
+# není potřeba zakládat databázi. Nahrané fotky a databáze se při dalším
+# nasazení nepřepisují.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Větev webu Běžec Podblanicka
+        default: main
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: faceariec-dev/bezecpodblanicka-web
+          ref: ${{ inputs.ref }}
+          path: bp
+
+      - name: Sestavit WordPress
+        run: |
+          curl -sfL -o wp.zip https://cs.wordpress.org/latest-cs_CZ.zip
+          unzip -q wp.zip
+          curl -sfL -o sqlite.zip https://downloads.wordpress.org/plugin/sqlite-database-integration.latest-stable.zip
+          unzip -q sqlite.zip -d wordpress/wp-content/plugins/
+          rm -rf wordpress/wp-content/plugins/akismet wordpress/wp-content/plugins/hello.php
+          rm -f wordpress/wp-config-sample.php wordpress/readme.html wordpress/license.txt
+          # Databáze v souboru: drop-in db.php s cestou k doplňku relativně k wp-content
+          sed -e "s#'{SQLITE_IMPLEMENTATION_FOLDER_PATH}'#WP_CONTENT_DIR . '/plugins/sqlite-database-integration'#" \
+              -e "s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#g" \
+              wordpress/wp-content/plugins/sqlite-database-integration/db.copy > wordpress/wp-content/db.php
+          grep -q "WP_CONTENT_DIR . '/plugins/sqlite-database-integration'" wordpress/wp-content/db.php
+          mkdir -p wordpress/wp-content/database wordpress/wp-content/mu-plugins
+          printf 'Require all denied\nDeny from all\n' > wordpress/wp-content/database/.htaccess
+          printf '<?php // Silence is golden.\n' > wordpress/wp-content/database/index.php
+          # Téma, plugin a automatické nastavení po instalaci
+          cp -r bp/plugin/bp-serial wordpress/wp-content/plugins/
+          cp -r bp/theme/bezecpodblanicka wordpress/wp-content/themes/
+          cp bp/deploy/bp-setup.php wordpress/wp-content/mu-plugins/
+          cp bp/deploy/htaccess wordpress/.htaccess
+          # wp-config.php (nahraje se jen poprvé, hesla v něm nejsou, jen klíče přihlášení)
+          php -r '
+            $k = "";
+            foreach (["AUTH_KEY","SECURE_AUTH_KEY","LOGGED_IN_KEY","NONCE_KEY","AUTH_SALT","SECURE_AUTH_SALT","LOGGED_IN_SALT","NONCE_SALT"] as $n) { $k .= "define(\x27$n\x27, \x27" . bin2hex(random_bytes(32)) . "\x27);\n"; }
+            file_put_contents("wp-config.php", "<?php\n// Testovací web Běžec Podblanicka. Databáze je soubor ve wp-content/database (SQLite).\n"
+              . "define(\x27DB_NAME\x27, \x27bp\x27);\ndefine(\x27DB_USER\x27, \x27\x27);\ndefine(\x27DB_PASSWORD\x27, \x27\x27);\ndefine(\x27DB_HOST\x27, \x27\x27);\n"
+              . "define(\x27DB_CHARSET\x27, \x27utf8mb4\x27);\ndefine(\x27DB_COLLATE\x27, \x27\x27);\ndefine(\x27DB_FILE\x27, \x27.ht.bp.sqlite\x27);\n"
+              . $k
+              . "\$table_prefix = \x27bp_\x27;\n"
+              . "define(\x27WP_HOME\x27, \x27https://www.pension48.cz/bp\x27);\ndefine(\x27WP_SITEURL\x27, \x27https://www.pension48.cz/bp\x27);\n"
+              . "define(\x27WP_DEBUG\x27, false);\ndefine(\x27DISALLOW_FILE_EDIT\x27, true);\n"
+              . "if (!defined(\x27ABSPATH\x27)) define(\x27ABSPATH\x27, __DIR__ . \x27/\x27);\nrequire_once ABSPATH . \x27wp-settings.php\x27;\n");
+          '
+          php -l wp-config.php
+          php -l wordpress/wp-content/db.php
+
+      - name: Připravit SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Nahrát web do /bp (rsync po SSH)
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SITE_BASE: ${{ vars.SITE_BASE }}
+        run: |
+          PORT="${PORT:-22}"
+          SSHOPTS="-i $HOME/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          # Stejné určení kořene jako u Bouráku: <kořen webu>/bp
+          if [ -z "$DEPLOY_PATH" ]; then echo "::error::Chybí DEPLOY_PATH"; exit 1; fi
+          ROOT="${DEPLOY_PATH%/}"
+          if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
+          TARGET="$ROOT/bp"
+          echo "Cíl: <kořen webu>/bp"
+          ssh $SSHOPTS "$USER@$HOST" "mkdir -p '$TARGET'"
+          if ! ssh $SSHOPTS "$USER@$HOST" "test -f '$TARGET/wp-config.php'"; then
+            echo "První nasazení: nahrávám wp-config.php"
+            rsync -tvz -e "ssh $SSHOPTS" wp-config.php "$USER@$HOST:$TARGET/wp-config.php"
+          fi
+          # Jádro, téma a plugin. Databáze (wp-content/database/*.sqlite) a fotky (uploads) se nikdy nepřepisují ani nemažou.
+          rsync -rltvz --checksum \
+            --exclude='wp-config.php' --exclude='wp-content/uploads/' --exclude='wp-content/database/*.sqlite' \
+            -e "ssh $SSHOPTS" wordpress/ "$USER@$HOST:$TARGET/"
+          rsync -rltvz --checksum --delete -e "ssh $SSHOPTS" wordpress/wp-content/plugins/bp-serial/ "$USER@$HOST:$TARGET/wp-content/plugins/bp-serial/"
+          rsync -rltvz --checksum --delete -e "ssh $SSHOPTS" wordpress/wp-content/themes/bezecpodblanicka/ "$USER@$HOST:$TARGET/wp-content/themes/bezecpodblanicka/"
+          echo "Hotovo: https://www.pension48.cz/bp/"
