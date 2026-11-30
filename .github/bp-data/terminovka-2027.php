@@ -54,6 +54,33 @@ foreach ( $R as $r ) {
 	}
 	WP_CLI::log( "$date $title ($from)" . ( $missing && empty( $r[2] ) ? ' chybí: ' . implode( ', ', $missing ) : '' ) );
 }
+// Chybějící údaje doplnit ze starších ročníků (starý web měl stránku závodu jen u některých let).
+foreach ( bp_get_races( array( 'year' => 2027 ) ) as $race ) {
+	$filled = array();
+	foreach ( array_keys( bp_race_fields() ) as $k ) {
+		if ( in_array( $k, bp_copy_skip_keys(), true ) || '' !== (string) get_post_meta( $race->ID, '_bp_' . $k, true ) ) {
+			continue;
+		}
+		foreach ( bp_get_races( array( 'title' => $race->post_title, 'order' => 'DESC' ) ) as $old ) {
+			$v = get_post_meta( $old->ID, '_bp_' . $k, true );
+			if ( $old->ID !== $race->ID && '' !== $v && array() !== $v ) {
+				update_post_meta( $race->ID, '_bp_' . $k, $v );
+				$filled[] = $k . ' (' . bp_race_year( $old->ID ) . ')';
+				break;
+			}
+		}
+	}
+	if ( $filled ) {
+		WP_CLI::log( $race->post_title . ': doplněno ' . implode( ', ', $filled ) );
+	}
+}
+$bez = array();
+foreach ( bp_get_races( array( 'year' => 2027, 'include_events' => false ) ) as $race ) {
+	if ( ! get_post_meta( $race->ID, '_bp_misto', true ) ) {
+		$bez[] = $race->post_title;
+	}
+}
+WP_CLI::log( 'Bez místa a tratí: ' . ( $bez ? implode( ', ', $bez ) : 'žádný' ) );
 bp_ensure_season( 2027 );
 $s = bp_get_season( 2027 );
 $set = array(
