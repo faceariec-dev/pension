@@ -1,0 +1,105 @@
+name: Import archivu Běžec Podblanicka (test)
+
+# Na testovací web www.pension48.cz/bp nahraje plugin z repozitáře bezecpodblanicka-web
+# a přes WP-CLI na hostingu spustí import archivu ze starého webu (migrace/vystup/import.json).
+# Fotky a soubory si server stahuje sám ze starého webu. Import jde spustit znovu,
+# nic se nezdvojí; každý ročník běží jako samostatný krok, nejnovější první.
+
+on:
+  push:
+    branches: ['claude/project-thread-yp3lgr']
+    paths: ['.github/workflows/import-bp.yml']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Větev webu Běžec Podblanicka
+        default: claude/project-thread-yp3lgr
+      roky:
+        description: Ročníky (JSON pole)
+        default: '[2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016]'
+
+concurrency:
+  group: import-bp
+  cancel-in-progress: false
+
+env:
+  BP_REF: ${{ inputs.ref || 'claude/project-thread-yp3lgr' }}
+
+jobs:
+  priprava:
+    runs-on: ubuntu-latest
+    outputs:
+      roky: ${{ steps.r.outputs.roky }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: faceariec-dev/bezecpodblanicka-web
+          ref: ${{ env.BP_REF }}
+          path: bp
+
+      - id: r
+        run: echo "roky=${{ inputs.roky || '[2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016]' }}" >> "$GITHUB_OUTPUT"
+
+      - name: SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Nahrát plugin, WP-CLI a import.json
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SITE_BASE: ${{ vars.SITE_BASE }}
+        run: |
+          set -e
+          SSHOPTS="-i $HOME/.ssh/deploy_key -p ${PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          ROOT="${DEPLOY_PATH%/}"
+          if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
+          TARGET="$ROOT/bp"
+          ssh $SSHOPTS "$USER@$HOST" "test -f '$TARGET/wp-config.php'" || { echo "::error::Na /bp není nainstalovaný WordPress"; exit 1; }
+          curl -sSfLo wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          mkdir -p imp && cp bp/migrace/vystup/import.json imp/ && cp wp-cli.phar imp/
+          printf 'Require all denied\nDeny from all\n' > imp/.htaccess
+          rsync -rltz --checksum --delete -e "ssh $SSHOPTS" bp/plugin/bp-serial/ "$USER@$HOST:$TARGET/wp-content/plugins/bp-serial/"
+          rsync -rltz --checksum -e "ssh $SSHOPTS" imp/ "$USER@$HOST:$TARGET/wp-content/bp-import/"
+          echo "PHP na hostingu:"
+          ssh $SSHOPTS "$USER@$HOST" "php -v | head -1; cd '$TARGET' && php wp-content/bp-import/wp-cli.phar --path='$TARGET' option get home && php wp-content/bp-import/wp-cli.phar --path='$TARGET' plugin list --status=active --field=name"
+
+  import:
+    needs: priprava
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        rok: ${{ fromJSON(needs.priprava.outputs.roky) }}
+    steps:
+      - name: SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Import ročníku ${{ matrix.rok }}
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SITE_BASE: ${{ vars.SITE_BASE }}
+        run: |
+          SSHOPTS="-i $HOME/.ssh/deploy_key -p ${PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes -o ServerAliveInterval=30"
+          ROOT="${DEPLOY_PATH%/}"
+          if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
+          TARGET="$ROOT/bp"
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && php -d memory_limit=512M wp-content/bp-import/wp-cli.phar --path='$TARGET' bp import wp-content/bp-import/import.json --jen=${{ matrix.rok }} 2>&1 | grep -v 'gs: not found'"
