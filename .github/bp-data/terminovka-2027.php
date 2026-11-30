@@ -1,5 +1,5 @@
 <?php
-// Termínovka 2027: založí závody (údaje z posledního ročníku stejného závodu) a nastaví ročník 2027.
+// Termínovka 2027: založí závody (údaje z posledního ročníku stejného závodu) a nastaví ročník 2027. Lze spustit opakovaně.
 // Spuštění: wp eval-file terminovka-2027.php <cesta k PDF termínovky>
 $pdf = $args[0] ?? '';
 $R = array(
