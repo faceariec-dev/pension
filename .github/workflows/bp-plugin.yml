@@ -1,0 +1,37 @@
+name: Plugin Běžec Podblanicka z větve (test)
+
+# Nahraje jen plugin bp-serial z větve repozitáře bezecpodblanicka-web na testovací web.
+on:
+  push:
+    branches: ['claude/project-thread-yp3lgr']
+    paths: ['.github/workflows/bp-plugin.yml']
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: faceariec-dev/bezecpodblanicka-web
+          ref: claude/project-thread-yp3lgr   # verze 3
+          path: bp
+      - name: Nahrát plugin
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SITE_BASE: ${{ vars.SITE_BASE }}
+        run: |
+          set -e
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          SSHOPTS="-i $HOME/.ssh/deploy_key -p ${PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          ROOT="${DEPLOY_PATH%/}"
+          if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
+          TARGET="$ROOT/bp"
+          rsync -rltz --checksum --delete -e "ssh $SSHOPTS" bp/plugin/bp-serial/ "$USER@$HOST:$TARGET/wp-content/plugins/bp-serial/"
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && rm -rf wp-content/cache/bp && php wp-content/bp-import/wp-cli.phar --path='$TARGET' option get permalink_structure"
