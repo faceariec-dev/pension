@@ -36,7 +36,18 @@ foreach ( $races as $race ) {
 			WP_CLI::log( "$label: odkaz nahrazen archivem ($host)" );
 		} elseif ( 'soubor' === $hit['akce'] ) {
 			$sub = '/zavody/' . bp_race_year( $race->ID ) . '/' . $race->post_name;
+			// Název souboru z parametru media=… (adresy typu fetch.php?media=vysledky.pdf).
 			$att = bp_import_file( array( 'url' => $hit['zdroj'], 'popis' => 'Výsledky ' . $label ), $race->ID, $sub, array(), '' );
+			if ( is_wp_error( $att ) && preg_match( '/media=([^&]+\.pdf)/i', $hit['zdroj'], $mm ) ) {
+				require_once ABSPATH . 'wp-admin/includes/file.php';
+				require_once ABSPATH . 'wp-admin/includes/media.php';
+				require_once ABSPATH . 'wp-admin/includes/image.php';
+				$tmp = download_url( $hit['zdroj'], 120 );
+				$att = is_wp_error( $tmp ) ? $tmp : media_handle_sideload( array( 'name' => sanitize_file_name( $mm[1] ), 'tmp_name' => $tmp ), $race->ID, 'Výsledky ' . $label );
+				if ( ! is_wp_error( $att ) ) {
+					update_post_meta( $att, '_bp_import_zdroj', $hit['zdroj'] );
+				}
+			}
 			if ( is_wp_error( $att ) ) {
 				$new[]   = $line;
 				$changed = false;
