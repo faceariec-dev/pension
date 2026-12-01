@@ -1,17 +1,10 @@
 [
  {
-  "url": "https://www.xprostor.cz/lib/exe/fetch.php?media=neveklovskebehy2018vysledky.pdf",
-  "akce": "soubor",
-  "zdroj": "https://web.archive.org/web/20191214155657id_/https://www.xprostor.cz/lib/exe/fetch.php?media=neveklovskebehy2018vysledky.pdf"
+  "url": "https://sport-reg.cz/nova-registrace?zavod=1194",
+  "akce": "registrace"
  },
  {
-  "url": "https://www.xprostor.cz/lib/exe/fetch.php?media=neveklovskebehy2019-vysledky.pdf",
-  "akce": "soubor",
-  "zdroj": "https://web.archive.org/web/20190917144524id_/https://www.xprostor.cz/lib/exe/fetch.php?media=neveklovskebehy2019-vysledky.pdf"
- },
- {
-  "url": "https://www.xprostor.cz/lib/exe/fetch.php?media=vy_sledkyneveklovskebehy2021.pdf",
-  "akce": "soubor",
-  "zdroj": "https://web.archive.org/web/20211023064923id_/https://www.xprostor.cz/lib/exe/fetch.php?media=vy_sledkyneveklovskebehy2021.pdf"
+  "url": "https://sport-reg.cz/nova-registrace?zavod=1195",
+  "akce": "registrace"
  }
 ]

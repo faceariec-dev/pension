@@ -3,7 +3,7 @@
 //   archiv     – odkaz nahradit kopií z archivu webu (Wayback Machine),
 //   soubor     – PDF stáhnout z archivu a uložit k závodu jako soubor,
 //   mrtvy      – odkaz odebrat (nikde už neexistuje),
-//   registrace – zastaralou registraci odebrat u budoucích závodů.
+//   registrace – zastaralou (nefunkční) registraci odebrat.
 // Spuštění: wp eval-file oprava-odkazu.php oprava-odkazu.json
 $items = json_decode( file_get_contents( $args[0] ), true );
 $races = get_posts( array( 'post_type' => 'bp_zavod', 'post_status' => 'any', 'posts_per_page' => -1 ) );
@@ -71,7 +71,7 @@ foreach ( $races as $race ) {
 	}
 	$reg = (string) get_post_meta( $race->ID, '_bp_reg_online', true );
 	foreach ( $items as $it ) {
-		if ( 'registrace' === $it['akce'] && $reg === $it['url'] && bp_race_date( $race->ID ) >= $today ) {
+		if ( 'registrace' === $it['akce'] && $reg === $it['url'] ) {
 			delete_post_meta( $race->ID, '_bp_reg_online' );
 			WP_CLI::log( "$label: zastaralá registrace odebrána" );
 		}
