@@ -1,0 +1,37 @@
+name: Skript na testovacím webu Běžec Podblanicka
+
+# Spustí .github/bp-data/oprava-odkazu.php přes WP-CLI na www.pension48.cz/bp.
+on:
+  push:
+    branches: ['claude/project-thread-yp3lgr']
+    paths: ['.github/bp-data/oprava-odkazu.*', '.github/workflows/bp-skript.yml']
+
+concurrency:
+  group: import-bp
+  cancel-in-progress: false
+
+jobs:
+  skript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Spustit
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          HOST: ${{ secrets.SSH_HOST }}
+          PORT: ${{ secrets.SSH_PORT }}
+          USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SITE_BASE: ${{ vars.SITE_BASE }}
+        run: |
+          set -e
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          SSHOPTS="-i $HOME/.ssh/deploy_key -p ${PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          ROOT="${DEPLOY_PATH%/}"
+          if [ -n "$SITE_BASE" ] && [ "${ROOT##*/}" = "${SITE_BASE#/}" ]; then ROOT="${ROOT%/*}"; fi
+          TARGET="$ROOT/bp"
+          rsync -tz -e "ssh $SSHOPTS" .github/bp-data/oprava-odkazu.php .github/bp-data/oprava-odkazu.json "$USER@$HOST:$TARGET/wp-content/bp-import/"
+          ssh $SSHOPTS "$USER@$HOST" "cd '$TARGET' && printf '<?php \$upgrading = time();\n' > .maintenance && php wp-content/bp-import/wp-cli.phar --path='$TARGET' eval-file wp-content/bp-import/oprava-odkazu.php wp-content/bp-import/oprava-odkazu.json; rc=\$?; rm -f .maintenance; rm -rf wp-content/cache/bp; exit \$rc"
