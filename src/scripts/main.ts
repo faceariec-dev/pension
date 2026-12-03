@@ -14,7 +14,7 @@ type Cfg = {
   calc: Record<string, any>;
   form: Record<string, string>;
   interested: string;
-  lang: 'cs' | 'en' | 'de';
+  lang: 'cs' | 'en' | 'de' | 'pl';
 };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -160,7 +160,12 @@ const parse = (v: string) => {
   return new Date(y, m - 1, d);
 };
 const fmt = (n: number) => Math.round(n).toLocaleString('cs-CZ').replace(/\s/g, ' ') + ' Kč';
-const nightsWord = (n: number) => (n === 1 ? L.nights.one : n < 5 ? L.nights.few : L.nights.many);
+const nightsWord = (n: number) => {
+  if (n === 1) return L.nights.one;
+  // čeština 2–4 noci; polština navíc 22–24, 32–34 … noce
+  const few = cfg.lang === 'pl' ? n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) : n < 5;
+  return few ? L.nights.few : L.nights.many;
+};
 const val = (id: string) => ($(id) as HTMLInputElement).value;
 
 function nightsOf(): string[] | null {

@@ -7,8 +7,8 @@ export const site = {
   street: 'Svatý Petr 48',
   zip: '543 51',
   city: 'Špindlerův Mlýn',
-  operator: 'Vratislav Cink',
-  ico: '656 99 254',
+  operator: 'Ing. Adam Cink',
+  ico: '196 77 057',
   lat: 50.72334,
   lon: 15.62615,
   mapy: 'https://mapy.cz/zakladni?x=15.62615&y=50.72334&z=15',
@@ -32,5 +32,6 @@ export const langs = {
   cs: { path: '/', label: 'CZ', hreflang: 'cs' },
   en: { path: '/en/', label: 'EN', hreflang: 'en' },
   de: { path: '/de/', label: 'DE', hreflang: 'de' },
+  pl: { path: '/pl/', label: 'PL', hreflang: 'pl' },
 } as const;
 export type Lang = keyof typeof langs;

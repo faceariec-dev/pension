@@ -289,6 +289,7 @@ nav.main .lang a[aria-current="true"]{background:var(--amber);color:var(--sign-i
 nav.main .lang a:hover:not([aria-current="true"]){color:var(--amber)}
 .logo{white-space:nowrap}
 @media (max-width:480px){.logo b{font-size:1.35rem}.logo small{font-size:0.875rem}.top .wrap{gap:.5rem}.lang a{padding:.5rem .5rem}}
+@media (max-width:400px){.logo b{font-size:1.2rem}.lang{padding:2px;gap:0}.lang a{padding:.5rem .4rem;letter-spacing:.02em}}
 @media (max-width:420px){.logo small{display:none}}
 
 /* reviews: last card fills its row (3 columns: remainder 1 or 2; 2 columns: odd count) */

@@ -1,9 +1,10 @@
 import cs from './cs';
 import en from './en';
 import de from './de';
+import pl from './pl';
 import type { Lang } from '../config/site';
 
-export const dict = { cs, en, de };
+export const dict = { cs, en, de, pl };
 export const t = (lang: Lang) => dict[lang];
 
 /** Recenze hostů z Googlu (původní znění česky). via = jazyk originálu, pokud šlo o překlad. */

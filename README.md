@@ -1,6 +1,6 @@
 # Pension 48 – web (pension48.cz)
 
-Statický jednostránkový web (Astro) ve třech jazycích: `/` (CZ), `/en/`, `/de/`. Formulář odesílá malý PHP skript `poptavka.php` přes SMTP. Hosting: Forpsi (PHP), nasazení přes GitHub Actions + rsync po SSH.
+Statický jednostránkový web (Astro) ve čtyřech jazycích: `/` (CZ), `/en/`, `/de/`, `/pl/`. Formulář odesílá malý PHP skript `poptavka.php` přes SMTP. Hosting: Forpsi (PHP), nasazení přes GitHub Actions + rsync po SSH.
 
 ## Lokální spuštění
 
@@ -16,14 +16,12 @@ npm run preview    # náhled sestaveného webu (PHP formulář lokálně nefungu
 | Co | Kde |
 |---|---|
 | **Ceny a pravidla kalkulačky** (sezóny, rozpětí, sleva dětí, městský poplatek, pes, minimum nocí, Vánoce/Silvestr) | `src/config/pricing.ts` – ceník na webu i kalkulačka čerpají odsud |
-| **Texty** (CZ/EN/DE) | `src/i18n/cs.ts`, `en.ts`, `de.ts` (stejná struktura) |
+| **Texty** (CZ/EN/DE/PL) | `src/i18n/cs.ts`, `en.ts`, `de.ts`, `pl.ts` (stejná struktura) |
 | **Recenze hostů** | `quotes` v `src/i18n/index.ts` |
 | **Kontakty, odkazy na portály s hodnocením** | `src/config/site.ts` (`reviewLinks`, zatím `#`) |
 | **Fotky** | `src/assets/photos/` (názvy se používají v `src/components/Page.astro`). Astro je převede na AVIF/WebP se `srcset`. |
 | **Staré adresy WordPressu → nové** | `public/.htaccess` |
 | **OG obrázek a ikony** | `npm run assets` (generuje `public/og.jpg`, favicony) |
-
-Ve „Častých dotazech“ jsou odpovědi se štítkem **doplnit** (`todo: true` v `cs/en/de.ts`). Po doplnění odpovědi štítek smažte (`todo: true` odstranit).
 
 ## Formulář (`public/poptavka.php`)
 
@@ -99,7 +97,7 @@ Doporučení: nejdřív nasaďte do testovací podsložky (viz výše), ověřte
 2. Seznam starých adres (sitemapa WordPressu) porovnejte s přesměrováními v `public/.htaccess` a doplňte, co chybí.
 3. Nahrajte `poptavka-config.php` (viz výše) a otestujte nasazení do testovací podsložky.
 4. Nasazení do kořene: `.htaccess` z nového webu nahradí WordPress `.htaccess`. Stará složka WordPressu zůstává na disku, ale web ji nezobrazuje (`DirectoryIndex index.html` je před `index.php`).
-5. **Kontrola**: všechny 3 jazyky, formulář (doručení e-mailu), `tel:`/`mailto:` odkazy, staré adresy (301), HTTPS a přesměrování na `www`, `sitemap-index.xml`, `robots.txt`.
+5. **Kontrola**: všechny 4 jazyky, formulář (doručení e-mailu), `tel:`/`mailto:` odkazy, staré adresy (301), HTTPS a přesměrování na `www`, `sitemap-index.xml`, `robots.txt`.
 6. Po několika dnech bez problémů **smažte WordPress** (soubory `wp-*`, `index.php`, …) a jeho MySQL databázi. Do té doby ho nemažte.
 7. V Google Search Console odešlete `https://www.pension48.cz/sitemap-index.xml`.
 
