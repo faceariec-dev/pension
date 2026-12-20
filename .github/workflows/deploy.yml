@@ -52,6 +52,9 @@ jobs:
           if [ "$LAST" = "test" ] || { [ -n "$SITE_BASE" ] && [ "$LAST" = "${SITE_BASE#/}" ]; }; then ROOT="${ROOT%/*}"; fi
           TEST="$ROOT/test"
           echo "Cíl: <kořen webu>"
+          # Bývalá testovací kopie /test/ má vlastní .htaccess, takže kořenová pravidla se na ni nevztahují.
+          # Nahradí se přesměrováním všeho na stejnou adresu hlavního webu (původní jako .htaccess.puvodni).
+          printf '%s\n' '# Bývalá testovací kopie: vše na hlavní web' 'RewriteEngine On' 'RewriteRule ^(.*)$ https://www.pension48.cz/$1 [R=301,L]' > /tmp/test-htaccess
 
           # Zkouška přihlášení klíčem. Odmítnutý klíč = chyba hned; jiné selhání (třeba jen SFTP bez shellu) = SFTP.
           if ssh $SSHOPTS "$USER@$HOST" "rsync --version" >/tmp/probe.out 2>/tmp/probe.err; then HAS_RSYNC=1; else HAS_RSYNC=0; fi
@@ -73,6 +76,11 @@ jobs:
             rsync -rltvz --checksum --exclude='poptavka-config*.php' -e "ssh $SSHOPTS" dist/ "$USER@$HOST:$ROOT/"
             # 2) Jen složka _astro (hashované soubory webu): staré verze se smažou.
             rsync -rltvz --checksum --delete -e "ssh $SSHOPTS" dist/_astro/ "$USER@$HOST:$ROOT/_astro/"
+            # 3) /test/ -> hlavní web
+            if ssh $SSHOPTS "$USER@$HOST" "test -d '$TEST'"; then
+              ssh $SSHOPTS "$USER@$HOST" "cd '$TEST' && if [ -f .htaccess ] && [ ! -e .htaccess.puvodni ]; then cp -p .htaccess .htaccess.puvodni; fi; true"
+              rsync -tvz --checksum -e "ssh $SSHOPTS" /tmp/test-htaccess "$USER@$HOST:$TEST/.htaccess"
+            fi
           else
             echo "rsync na serveru není, nahrávám přes SFTP (lftp)"
             sudo apt-get update -qq && sudo apt-get install -y -qq lftp
@@ -86,5 +94,7 @@ jobs:
             if [ -n "$PUTS" ]; then lftp -e "$LFTP_OPEN; set cmd:fail-exit yes; $PUTS bye"; fi
             rm -rf /tmp/srv
             lftp -e "$LFTP_OPEN; set cmd:fail-exit yes; mirror -R --parallel=4 --exclude-glob poptavka-config*.php dist/ $ROOT/; mirror -R --delete --parallel=4 dist/_astro $ROOT/_astro; bye"
+            # /test/ -> hlavní web (původní .htaccess se jen přepíše, adresář nemusí existovat)
+            lftp -e "$LFTP_OPEN; set cmd:fail-exit no; put /tmp/test-htaccess -o $TEST/.htaccess; bye" || true
           fi
           echo "Hotovo: https://www.pension48.cz/"
