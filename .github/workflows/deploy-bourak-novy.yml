@@ -14,7 +14,7 @@ name: Deploy Bourák na nový hosting (FTP/SFTP)
 #   BOURAK_KNOWN_HOSTS  (jen SFTP, volitelné) otisk serveru z `ssh-keyscan -p PORT HOST`
 # Variables (Settings → Secrets and variables → Actions → Variables):
 #   BOURAK_PROTOCOL     ftps (výchozí, FTP se šifrováním TLS), ftp (bez šifrování) nebo sftp
-#   BOURAK_SITE         adresa webu, např. https://www.barbourak.cz
+#   BOURAK_SITE         adresa webu (prázdné = https://www.barbourak.cz)
 #   BOURAK_BASE         podsložka webu, prázdné = / (web v kořeni domény)
 
 on:
@@ -45,7 +45,7 @@ jobs:
       - name: Zjistit adresu webu
         id: site
         env:
-          SITE: ${{ vars.BOURAK_SITE }}
+          SITE: ${{ vars.BOURAK_SITE || 'https://www.barbourak.cz' }}
           BASE: ${{ vars.BOURAK_BASE }}
         run: |
           if [ -z "$SITE" ]; then echo "::error::Chybí proměnná BOURAK_SITE (adresa webu, např. https://www.barbourak.cz)"; exit 1; fi
