@@ -40,15 +40,14 @@ Workflow `.github/workflows/deploy.yml` se spustí při každém pushi do `main`
 - `rsync` běží **bez `--delete`** pro celý web, takže nic cizího (WordPress, `poptavka-config.php`) nesmaže ani nepřepíše. Pouze složka `_astro/` (hashované soubory webu) se synchronizuje se smazáním starých verzí.
 - Pokud na serveru `rsync` není (nebo SSH nemá shell), workflow to pozná a nahraje web přes SFTP (`lftp`) se stejnými pravidly.
 
-### Nejdřív testovací nasazení na test.pension48.cz
+### Ostrý provoz (od 20. 12. 2026)
 
-1. Ve Forpsi vytvořte subdoménu `test.pension48.cz` s vlastní složkou a zapněte pro ni HTTPS (certifikát). Poznamenejte si cestu k její složce.
-2. Secret `DEPLOY_PATH` nastavte na tuto složku. Proměnnou `SITE_BASE` **nenastavujte** (ta je jen pro variantu s podsložkou).
-3. Spusťte nasazení (push do `main` nebo *Run workflow*). `.htaccess` na subdoméně neindexuje web (`X-Robots-Tag: noindex`) a nepřesměrovává ji na `www`.
-4. `poptavka-config.php` nahrajte do složky subdomény (nebo o úroveň výš).
-5. **Ostrý provoz:** `DEPLOY_PATH` přepněte na kořen hlavního webu a nasaďte znovu. Subdoménu pak můžete zrušit. WordPress mažte až po kontrole.
+Každý push do `main` (nebo *Run workflow*) nahraje web do **kořene** www.pension48.cz. Pokud `DEPLOY_PATH` ještě míří na testovací podsložku `/test`, workflow použije složku nad ní, nastavení v GitHubu tedy není nutné měnit.
 
-*Varianta podsložky* (`www.pension48.cz/test/`): repozitářová proměnná `SITE_BASE=/test` (Settings → Secrets and variables → Actions → Variables), `DEPLOY_PATH` na podsložku; kořenový `.htaccess` se pak nenahrává. Lokálně: `SITE_BASE=/test npm run build`.
+- Při prvním nahrání do kořene se `.htaccess` WordPressu zazálohuje jako `.htaccess.wordpress` (Apache ho nevydá) a `poptavka-config.php` se zkopíruje z `/test`, pokud v kořeni chybí.
+- `.htaccess` nového webu vypíná starý WordPress: `/wp-admin`, `wp-login.php`, `?p=…` a všechny neexistující adresy přesměruje (301) na úvod nového webu, v `/en/`, `/de/`, `/pl/` na úvod daného jazyka. Bývalá testovací kopie `/test/…` vede na stejnou stránku hlavního webu. Podweby `/bourak/` a `/bp/` to neovlivní.
+- **Návrat k WordPressu** (kdyby bylo potřeba): na serveru přejmenovat `.htaccess.wordpress` zpět na `.htaccess` a smazat `index.html` v kořeni.
+- Web se indexuje (`index,follow`, `robots.txt`, `sitemap-index.xml`). V Google Search Console odešlete `https://www.pension48.cz/sitemap-index.xml`.
 
 ### 1) SSH klíč jen pro nasazení
 

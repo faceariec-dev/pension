@@ -34,6 +34,24 @@ RewriteRule ^de/(galerie|fotos)/?$                      /de/#galerie [R=301,L,NE
 RewriteRule ^de/(kontakt)/?$                            /de/#kontakt [R=301,L,NE]
 RewriteRule ^de/(umgebung|aktivitaeten)/?$              /de/#okoli [R=301,L,NE]
 RewriteRule ^de/(ueber-uns|uber-uns)/?$                 /de/#o-nas [R=301,L,NE]
+
+# 3) Bývalá testovací kopie /test/ -> hlavní web (stejná stránka a jazyk)
+RewriteRule ^test(/(.*))?$                              /$2 [R=301,L]
+
+# 4) Starý WordPress je vypnutý: administrace, soubory a staré dotazy vedou na hlavní web.
+#    (Podweby /bp a /bourak mají vlastní .htaccess nebo skutečné soubory, nic z toho se jich netýká.)
+RewriteRule ^(wp-admin|wp-includes|wp-content|wp-json)(/|$)  / [R=301,L]
+RewriteRule ^(wp-[^/]*|xmlrpc|index)\.php$               / [R=301,L]
+RewriteCond %{QUERY_STRING} (^|&)(p|page_id|cat|tag|s|m|attachment_id|lang)=
+RewriteRule ^$                                          /? [R=301,L]
+
+# 5) Jakákoli jiná neexistující adresa starého webu -> úvod nového webu v témže jazyce
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(en|de|pl)/                                /$1/ [R=301,L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^                                           / [R=301,L]
 </IfModule>
 
 # Citlivé soubory
