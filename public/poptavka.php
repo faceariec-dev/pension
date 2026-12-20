@@ -32,11 +32,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     out(false, 'Method not allowed', 405, $ajax);
 }
 
-$lang = in_array($_POST['lang'] ?? '', ['cs', 'en', 'de'], true) ? $_POST['lang'] : 'cs';
+$lang = in_array($_POST['lang'] ?? '', ['cs', 'en', 'de', 'pl'], true) ? $_POST['lang'] : 'cs';
 $msgs = [
     'cs' => ['ok' => 'Děkujeme, poptávka byla odeslána.', 'invalid' => 'Vyplňte prosím příjezd, odjezd, jméno a e-mail nebo telefon.', 'err' => 'Odeslání se nepodařilo. Zkuste to prosím znovu, nebo nám zavolejte.'],
     'en' => ['ok' => 'Thank you, your enquiry has been sent.', 'invalid' => 'Please fill in arrival, departure, your name and an e-mail or phone number.', 'err' => 'Sending failed. Please try again or call us.'],
     'de' => ['ok' => 'Vielen Dank, Ihre Anfrage wurde gesendet.', 'invalid' => 'Bitte geben Sie An- und Abreise, Ihren Namen sowie E-Mail oder Telefon an.', 'err' => 'Das Senden ist fehlgeschlagen. Bitte versuchen Sie es erneut oder rufen Sie uns an.'],
+    'pl' => ['ok' => 'Dziękujemy, zapytanie zostało wysłane.', 'invalid' => 'Wypełnijcie przyjazd, wyjazd, imię oraz e-mail lub telefon.', 'err' => 'Wysłanie nie powiodło się. Spróbujcie ponownie albo zadzwońcie do nas.'],
 ][$lang];
 
 // Honeypot a časová pojistka: robotovi předstíráme úspěch

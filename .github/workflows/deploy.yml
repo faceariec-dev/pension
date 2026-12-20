@@ -22,9 +22,7 @@ jobs:
 
       - run: npm ci
       - run: npm run build
-        env:
-          # Repozitářová proměnná (Settings → Variables). Pro testovací podsložku např. /test, pro ostrý web nenastavovat.
-          SITE_BASE: ${{ vars.SITE_BASE }}
+        # Ostrý web v kořeni (bez SITE_BASE), takže se indexuje (index,follow, sitemap, hreflang).
 
       - name: Připravit SSH
         env:
@@ -36,19 +34,24 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      - name: Nahrát web (rsync po SSH, jinak SFTP přes lftp; bez mazání cizích souborů)
+      - name: Nahrát web do kořene www.pension48.cz (rsync po SSH, jinak SFTP přes lftp)
         env:
           HOST: ${{ secrets.SSH_HOST }}
           PORT: ${{ secrets.SSH_PORT }}
           USER: ${{ secrets.SSH_USER }}
-          TARGET: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           SITE_BASE: ${{ vars.SITE_BASE }}
         run: |
           PORT="${PORT:-22}"
           SSHOPTS="-i $HOME/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
-          # Test v podsložce: kořenový .htaccess nenahrávat (přesměrování by mířila na kořen domény).
-          SKIP_HTACCESS=0
-          if [ -n "$SITE_BASE" ]; then SKIP_HTACCESS=1; fi
+          if [ -z "$DEPLOY_PATH" ]; then echo "::error::Chybí DEPLOY_PATH"; exit 1; fi
+          # Ostrý web jde vždy do kořene webu. DEPLOY_PATH může ještě mířit na testovací
+          # podsložku (/test, případně SITE_BASE), pak se použije složka nad ní.
+          ROOT="${DEPLOY_PATH%/}"
+          LAST="${ROOT##*/}"
+          if [ "$LAST" = "test" ] || { [ -n "$SITE_BASE" ] && [ "$LAST" = "${SITE_BASE#/}" ]; }; then ROOT="${ROOT%/*}"; fi
+          TEST="$ROOT/test"
+          echo "Cíl: <kořen webu>"
 
           # Zkouška přihlášení klíčem. Odmítnutý klíč = chyba hned; jiné selhání (třeba jen SFTP bez shellu) = SFTP.
           if ssh $SSHOPTS "$USER@$HOST" "rsync --version" >/tmp/probe.out 2>/tmp/probe.err; then HAS_RSYNC=1; else HAS_RSYNC=0; fi
@@ -60,17 +63,28 @@ jobs:
           cat /tmp/probe.err || true
 
           if [ "$HAS_RSYNC" = 1 ]; then
+            # Jednou před prvním nahráním: záloha .htaccess WordPressu (.htaccess.wordpress, Apache ho nevydá)
+            # a přenesení poptavka-config.php z testovací složky, aby formulář fungoval i na ostrém webu.
+            ssh $SSHOPTS "$USER@$HOST" "cd '$ROOT' && \
+              if [ -f .htaccess ] && [ ! -e .htaccess.wordpress ] && ! grep -q 'Pension 48 – Apache' .htaccess; then cp -p .htaccess .htaccess.wordpress && echo 'Záloha .htaccess WordPressu: .htaccess.wordpress'; fi; \
+              if [ ! -e poptavka-config.php ] && [ -f '$TEST/poptavka-config.php' ]; then cp -p '$TEST/poptavka-config.php' poptavka-config.php && echo 'poptavka-config.php zkopírován z /test'; fi; true"
             echo "Nahrávám přes rsync"
-            EXTRA=''
-            if [ "$SKIP_HTACCESS" = 1 ]; then EXTRA="--exclude=/.htaccess"; fi
-            # 1) Soubory webu. Bez --delete: nic mimo web (WordPress, poptavka-config.php) se nemaže ani nepřepisuje.
-            rsync -rltvz --checksum --exclude='poptavka-config*.php' $EXTRA -e "ssh $SSHOPTS" dist/ "$USER@$HOST:$TARGET/"
+            # 1) Soubory webu. Bez --delete: nic mimo web (WordPress, poptavka-config.php, /bourak, /bp) se nemaže.
+            rsync -rltvz --checksum --exclude='poptavka-config*.php' -e "ssh $SSHOPTS" dist/ "$USER@$HOST:$ROOT/"
             # 2) Jen složka _astro (hashované soubory webu): staré verze se smažou.
-            rsync -rltvz --checksum --delete -e "ssh $SSHOPTS" dist/_astro/ "$USER@$HOST:$TARGET/_astro/"
+            rsync -rltvz --checksum --delete -e "ssh $SSHOPTS" dist/_astro/ "$USER@$HOST:$ROOT/_astro/"
           else
             echo "rsync na serveru není, nahrávám přes SFTP (lftp)"
             sudo apt-get update -qq && sudo apt-get install -y -qq lftp
-            EXCL="--exclude-glob poptavka-config*.php"
-            if [ "$SKIP_HTACCESS" = 1 ]; then EXCL="$EXCL --exclude ^\\.htaccess$"; fi
-            lftp -e "set sftp:connect-program 'ssh $SSHOPTS'; set cmd:fail-exit yes; set net:max-retries 3; open -p $PORT -u \"$USER,x\" sftp://$HOST; mirror -R --parallel=4 $EXCL dist/ $TARGET/; mirror -R --delete --parallel=4 dist/_astro $TARGET/_astro; bye"
+            LFTP_OPEN="set sftp:connect-program 'ssh $SSHOPTS'; set net:max-retries 3; open -p $PORT -u \"$USER,x\" sftp://$HOST"
+            mkdir -p /tmp/srv
+            # Stejná jednorázová záloha a přenos konfigurace jako u rsync (chybějící soubory se ignorují).
+            lftp -e "$LFTP_OPEN; set cmd:fail-exit no; get $ROOT/.htaccess -o /tmp/srv/htaccess; get $ROOT/.htaccess.wordpress -o /tmp/srv/has-backup; get $ROOT/poptavka-config.php -o /tmp/srv/has-config; get $TEST/poptavka-config.php -o /tmp/srv/test-config; bye" || true
+            PUTS=""
+            if [ -s /tmp/srv/htaccess ] && [ ! -e /tmp/srv/has-backup ] && ! grep -q 'Pension 48 – Apache' /tmp/srv/htaccess; then PUTS="$PUTS put /tmp/srv/htaccess -o $ROOT/.htaccess.wordpress;"; fi
+            if [ ! -e /tmp/srv/has-config ] && [ -s /tmp/srv/test-config ]; then PUTS="$PUTS put /tmp/srv/test-config -o $ROOT/poptavka-config.php;"; fi
+            if [ -n "$PUTS" ]; then lftp -e "$LFTP_OPEN; set cmd:fail-exit yes; $PUTS bye"; fi
+            rm -rf /tmp/srv
+            lftp -e "$LFTP_OPEN; set cmd:fail-exit yes; mirror -R --parallel=4 --exclude-glob poptavka-config*.php dist/ $ROOT/; mirror -R --delete --parallel=4 dist/_astro $ROOT/_astro; bye"
           fi
+          echo "Hotovo: https://www.pension48.cz/"
