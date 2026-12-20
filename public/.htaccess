@@ -12,46 +12,48 @@ RewriteRule ^ https://www.pension48.cz%{REQUEST_URI} [R=301,L]
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
+# Cíle přesměrování jsou absolutní s https (Forpsi ukončuje HTTPS na proxy, relativní cíl by vedl na http).
+
 # 2) Staré adresy WordPressu -> sekce nového webu (upravte podle skutečných adres starého webu)
-RewriteRule ^(ubytovani|ubytování|pokoje)/?$            /#ubytovani [R=301,L,NE]
-RewriteRule ^(cenik|ceník)/?$                           /#cenik [R=301,L,NE]
-RewriteRule ^(galerie|fotogalerie)/?$                   /#galerie [R=301,L,NE]
-RewriteRule ^(kontakt|kontakty)/?$                      /#kontakt [R=301,L,NE]
-RewriteRule ^(okoli|okolí|aktivity)/?$                  /#okoli [R=301,L,NE]
-RewriteRule ^(o-nas|o-penzionu|penzion)/?$              /#o-nas [R=301,L,NE]
-RewriteRule ^(poptavka|rezervace|objednavka)/?$         /#kontakt [R=301,L,NE]
+RewriteRule ^(ubytovani|ubytování|pokoje)/?$            https://www.pension48.cz/#ubytovani [R=301,L,NE]
+RewriteRule ^(cenik|ceník)/?$                           https://www.pension48.cz/#cenik [R=301,L,NE]
+RewriteRule ^(galerie|fotogalerie)/?$                   https://www.pension48.cz/#galerie [R=301,L,NE]
+RewriteRule ^(kontakt|kontakty)/?$                      https://www.pension48.cz/#kontakt [R=301,L,NE]
+RewriteRule ^(okoli|okolí|aktivity)/?$                  https://www.pension48.cz/#okoli [R=301,L,NE]
+RewriteRule ^(o-nas|o-penzionu|penzion)/?$              https://www.pension48.cz/#o-nas [R=301,L,NE]
+RewriteRule ^(poptavka|rezervace|objednavka)/?$         https://www.pension48.cz/#kontakt [R=301,L,NE]
 
-RewriteRule ^en/(accommodation|rooms)/?$                /en/#ubytovani [R=301,L,NE]
-RewriteRule ^en/(price-list|prices|pricing)/?$          /en/#cenik [R=301,L,NE]
-RewriteRule ^en/(gallery|photos)/?$                     /en/#galerie [R=301,L,NE]
-RewriteRule ^en/(contact|contacts)/?$                   /en/#kontakt [R=301,L,NE]
-RewriteRule ^en/(surroundings|activities)/?$            /en/#okoli [R=301,L,NE]
-RewriteRule ^en/(about|about-us)/?$                     /en/#o-nas [R=301,L,NE]
+RewriteRule ^en/(accommodation|rooms)/?$                https://www.pension48.cz/en/#ubytovani [R=301,L,NE]
+RewriteRule ^en/(price-list|prices|pricing)/?$          https://www.pension48.cz/en/#cenik [R=301,L,NE]
+RewriteRule ^en/(gallery|photos)/?$                     https://www.pension48.cz/en/#galerie [R=301,L,NE]
+RewriteRule ^en/(contact|contacts)/?$                   https://www.pension48.cz/en/#kontakt [R=301,L,NE]
+RewriteRule ^en/(surroundings|activities)/?$            https://www.pension48.cz/en/#okoli [R=301,L,NE]
+RewriteRule ^en/(about|about-us)/?$                     https://www.pension48.cz/en/#o-nas [R=301,L,NE]
 
-RewriteRule ^de/(unterkunft|zimmer)/?$                  /de/#ubytovani [R=301,L,NE]
-RewriteRule ^de/(preisliste|preise)/?$                  /de/#cenik [R=301,L,NE]
-RewriteRule ^de/(galerie|fotos)/?$                      /de/#galerie [R=301,L,NE]
-RewriteRule ^de/(kontakt)/?$                            /de/#kontakt [R=301,L,NE]
-RewriteRule ^de/(umgebung|aktivitaeten)/?$              /de/#okoli [R=301,L,NE]
-RewriteRule ^de/(ueber-uns|uber-uns)/?$                 /de/#o-nas [R=301,L,NE]
+RewriteRule ^de/(unterkunft|zimmer)/?$                  https://www.pension48.cz/de/#ubytovani [R=301,L,NE]
+RewriteRule ^de/(preisliste|preise)/?$                  https://www.pension48.cz/de/#cenik [R=301,L,NE]
+RewriteRule ^de/(galerie|fotos)/?$                      https://www.pension48.cz/de/#galerie [R=301,L,NE]
+RewriteRule ^de/(kontakt)/?$                            https://www.pension48.cz/de/#kontakt [R=301,L,NE]
+RewriteRule ^de/(umgebung|aktivitaeten)/?$              https://www.pension48.cz/de/#okoli [R=301,L,NE]
+RewriteRule ^de/(ueber-uns|uber-uns)/?$                 https://www.pension48.cz/de/#o-nas [R=301,L,NE]
 
 # 3) Bývalá testovací kopie /test/ -> hlavní web (stejná stránka a jazyk)
-RewriteRule ^test(/(.*))?$                              /$2 [R=301,L]
+RewriteRule ^test(/(.*))?$                              https://www.pension48.cz/$2 [R=301,L]
 
 # 4) Starý WordPress je vypnutý: administrace, soubory a staré dotazy vedou na hlavní web.
 #    (Podweby /bp a /bourak mají vlastní .htaccess nebo skutečné soubory, nic z toho se jich netýká.)
-RewriteRule ^(wp-admin|wp-includes|wp-content|wp-json)(/|$)  / [R=301,L]
-RewriteRule ^(wp-[^/]*|xmlrpc|index)\.php$               / [R=301,L]
+RewriteRule ^(wp-admin|wp-includes|wp-content|wp-json)(/|$)  https://www.pension48.cz/ [R=301,L]
+RewriteRule ^(wp-[^/]*|xmlrpc|index)\.php$               https://www.pension48.cz/ [R=301,L]
 RewriteCond %{QUERY_STRING} (^|&)(p|page_id|cat|tag|s|m|attachment_id|lang)=
-RewriteRule ^$                                          /? [R=301,L]
+RewriteRule ^$                                          https://www.pension48.cz/? [R=301,L]
 
 # 5) Jakákoli jiná neexistující adresa starého webu -> úvod nového webu v témže jazyce
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^(en|de|pl)/                                /$1/ [R=301,L]
+RewriteRule ^(en|de|pl)/                                https://www.pension48.cz/$1/ [R=301,L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^                                           / [R=301,L]
+RewriteRule ^                                           https://www.pension48.cz/ [R=301,L]
 </IfModule>
 
 # Citlivé soubory
