@@ -90,6 +90,12 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::Chybí secret pro $v (BOURAK_HOST / BOURAK_USER / BOURAK_PATH)"; exit 1; fi
           done
           TARGET="${TARGET%/}"
+          # Odstranit případné konce řádků a mezery navíc z vložených secrets.
+          clean() { printf '%s' "$1" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
+          HOST="$(clean "$HOST")"; PORT="$(clean "$PORT")"; DEPLOY_USER="$(clean "$DEPLOY_USER")"; DEPLOY_PASSWORD="$(clean "$DEPLOY_PASSWORD")"
+          echo "Délka jména: ${#DEPLOY_USER} znaků, délka hesla: ${#DEPLOY_PASSWORD} znaků"
+          # Hodnota v uvozovkách pro příkaz lftp (\ a " se escapují).
+          q() { local v="${1//\\/\\\\}"; v="${v//\"/\\\"}"; printf '"%s"' "$v"; }
 
           case "$PROTOCOL" in
             ftps|ftp)
@@ -106,7 +112,6 @@ jobs:
               SETTINGS="$SETTINGS
           set ftp:passive-mode true"
               URL="ftp://$HOST"
-              AUTH=(--env-password -u "$DEPLOY_USER")
               ;;
             sftp)
               PORT="${PORT:-22}"
@@ -127,17 +132,18 @@ jobs:
               if [ -z "$DEPLOY_PASSWORD" ] && [ -z "$KEY" ]; then echo "::error::Chybí BOURAK_PASSWORD nebo BOURAK_KEY"; exit 1; fi
               SETTINGS="set sftp:connect-program \"$SSH\""
               URL="sftp://$HOST"
-              if [ -n "$DEPLOY_PASSWORD" ]; then AUTH=(--env-password -u "$DEPLOY_USER"); else AUTH=(-u "$DEPLOY_USER,"); fi
               ;;
             *)
               echo "::error::Neznámý BOURAK_PROTOCOL '$PROTOCOL' (povoleno: ftps, ftp, sftp)"; exit 1 ;;
           esac
 
           echo "Protokol: $PROTOCOL, port $PORT"
-          # Heslo jde přes proměnnou LFTP_PASSWORD (--env-password), nikdy na příkazovou řádku.
-          export LFTP_PASSWORD="$DEPLOY_PASSWORD"
-          lftp "${AUTH[@]}" -p "$PORT" "$URL" <<LFTP
+          # Jméno a heslo jdou do lftp přes standardní vstup, nikdy na příkazovou řádku.
+          lftp <<LFTP
           $SETTINGS
+          debug 3
+          open -p $PORT $URL
+          user $(q "$DEPLOY_USER") $(q "$DEPLOY_PASSWORD")
           set net:max-retries 3
           set net:timeout 30
           mkdir -p -f "$TARGET"
